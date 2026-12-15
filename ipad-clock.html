@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>桌面時鐘</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="時鐘">
+<style>
+* { -webkit-box-sizing: border-box; box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: #0d1115; overflow: hidden; }
+body {
+  font-family: "Helvetica Neue", "PingFang TC", "Heiti TC", sans-serif;
+  color: #e9eff3;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#app {
+  display: -webkit-flex; display: flex;
+  -webkit-flex-direction: row; flex-direction: row;
+  width: 100%; height: 100%;
+  -webkit-transition: opacity 1.2s; transition: opacity 1.2s;
+}
+#app.dim { opacity: 0.35; }
+#blackout { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; z-index: 50; display: none; }
+
+#clock {
+  -webkit-flex: 1 1 auto; flex: 1 1 auto;
+  display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column;
+  -webkit-justify-content: center; justify-content: center;
+  -webkit-align-items: center; align-items: center;
+}
+#period { font-size: 4vw; font-weight: 300; color: #f2b84b; min-height: 1.3em; line-height: 1.3; letter-spacing: 0.1em; }
+#time { font-size: 21vw; font-weight: 100; line-height: 1; white-space: nowrap; }
+#time .d { display: inline-block; width: 0.62em; text-align: center; }
+#time .c { display: inline-block; width: 0.28em; text-align: center; color: #f2b84b; position: relative; top: -0.04em; }
+#sec { font-size: 4.2vw; font-weight: 200; color: #7e8b96; margin-top: 1.6vw; }
+#date { font-size: 3.4vw; font-weight: 300; color: #b8c3cb; margin-top: 2.4vw; letter-spacing: 0.08em; }
+
+#weather {
+  -webkit-flex: 0 0 34%; flex: 0 0 34%;
+  border-left: 1px solid #26303a;
+  padding: 7vh 3.4vw;
+  display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column;
+  -webkit-justify-content: space-between; justify-content: space-between;
+}
+#place { font-size: 2.4vw; color: #7e8b96; font-weight: 300; }
+#temp { font-size: 9.5vw; font-weight: 200; line-height: 1.05; margin-top: 1vh; }
+#cond { font-size: 3vw; font-weight: 300; margin-top: 0.6vh; }
+#cond .ico { margin-right: 0.4em; }
+#detail { font-size: 2.2vw; color: #9aa7b1; font-weight: 300; line-height: 1.7; margin-top: 2vh; }
+#days { list-style: none; margin-top: 3vh; }
+#days li {
+  display: -webkit-flex; display: flex;
+  -webkit-align-items: baseline; align-items: baseline;
+  font-size: 2.3vw; font-weight: 300;
+  padding: 1.4vh 0; border-top: 1px solid #26303a;
+}
+#days .dn { width: 4.2em; color: #b8c3cb; }
+#days .di { width: 2em; }
+#days .dt { -webkit-flex: 1; flex: 1; }
+#days .dr { color: #7e8b96; font-size: 2vw; }
+#status { font-size: 1.7vw; color: #5a6671; font-weight: 300; margin-top: 2vh; line-height: 1.4; }
+#gear {
+  position: fixed; left: 14px; bottom: 12px; z-index: 10;
+  background: none; border: 0; color: #5a6671; font-size: 18px; padding: 10px; font-family: inherit;
+}
+
+#panel {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 100;
+  background: #141a20; display: none; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 28px 32px 60px; font-size: 20px;
+}
+#panel h2 { font-size: 26px; font-weight: 300; margin: 6px 0 14px; }
+#panel h3 { font-size: 20px; font-weight: 400; color: #9aa7b1; margin: 26px 0 10px; }
+#panel .hint { font-size: 16px; color: #6d7a85; margin-top: 8px; line-height: 1.5; }
+.chip, .btn {
+  display: inline-block; margin: 5px 8px 5px 0; padding: 10px 16px;
+  background: #1c242c; color: #e9eff3; border: 1px solid #33404b; border-radius: 6px;
+  font-size: 20px; font-family: inherit;
+}
+.chip.on { border-color: #f2b84b; color: #f2b84b; }
+.btn.main { border-color: #f2b84b; color: #f2b84b; }
+#panel input[type=text], #panel input[type=time], #panel select {
+  font-size: 20px; font-family: inherit; color: #e9eff3; background: #0d1115;
+  border: 1px solid #33404b; border-radius: 6px; padding: 9px 10px;
+}
+#q { width: 60%; margin-right: 8px; -webkit-user-select: text; user-select: text; }
+.row { margin: 10px 0; }
+.row span { margin: 0 6px; color: #9aa7b1; }
+#results { margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="clock">
+    <div id="period">&nbsp;</div>
+    <div id="time"><span class="d" id="h1"></span><span class="d" id="h2">0</span><span class="c">:</span><span class="d" id="m1">0</span><span class="d" id="m2">0</span></div>
+    <div id="sec"></div>
+    <div id="date"></div>
+  </div>
+  <div id="weather">
+    <div>
+      <div id="place"></div>
+      <div id="temp">--&deg;</div>
+      <div id="cond">正在取得天氣</div>
+      <div id="detail"></div>
+    </div>
+    <div>
+      <ul id="days"></ul>
+      <div id="status"></div>
+    </div>
+  </div>
+</div>
+<button id="gear">設定</button>
+<div id="blackout"></div>
+
+<div id="panel">
+  <h2>設定</h2>
+
+  <h3>時間格式</h3>
+  <div id="fmt"></div>
+  <div class="hint">12 小時制會在時間上方顯示清晨、上午、中午、下午、傍晚、晚上或凌晨。</div>
+
+  <h3>天氣地點</h3>
+  <div id="presets"></div>
+  <div class="row" style="margin-top:14px">
+    <input type="text" id="q" placeholder="搜尋其他地點，例如：東京、台中西屯">
+    <button class="btn" id="searchBtn">搜尋</button>
+  </div>
+  <div id="results"></div>
+  <div class="row"><button class="btn" id="wtest">重新取得天氣</button></div>
+  <div class="hint" id="wmsg"></div>
+
+  <h3>每週螢幕排程</h3>
+  <div id="days7"></div>
+  <div id="sched"></div>
+  <button class="btn" id="addSched">新增時段</button>
+  <div style="margin-top:6px">
+    <span class="hint">把這一天的排程複製到：</span><br>
+    <button class="btn" id="cpWk">平日（週一至週五）</button>
+    <button class="btn" id="cpWe">週末</button>
+    <button class="btn" id="cpAll">每一天</button>
+  </div>
+  <div class="hint">全黑：整個畫面變成純黑，點一下螢幕會顯示 10 秒。微暗：畫面變暗但仍看得到時間。跨午夜的時段（例如 23:00 到 06:00）會延續到隔天早上。網頁無法真正關閉 iPad 螢幕，全黑是以黑畫面代替。</div>
+
+  <div style="margin-top:30px"><button class="btn main" id="done">完成</button></div>
+</div>
+
+<script>
+(function () {
+  var PRESETS = [
+    ['台北', 25.033, 121.565], ['新北', 25.012, 121.465], ['基隆', 25.128, 121.742],
+    ['桃園', 24.994, 121.301], ['新竹', 24.804, 120.971], ['苗栗', 24.560, 120.820],
+    ['台中', 24.148, 120.674], ['彰化', 24.075, 120.542], ['南投', 23.961, 120.972],
+    ['雲林', 23.709, 120.431], ['嘉義', 23.480, 120.449], ['台南', 22.999, 120.227],
+    ['高雄', 22.627, 120.301], ['屏東', 22.668, 120.486], ['宜蘭', 24.702, 121.738],
+    ['花蓮', 23.992, 121.601], ['台東', 22.756, 121.144], ['澎湖', 23.571, 119.579],
+    ['金門', 24.449, 118.377], ['馬祖', 26.160, 119.950]
+  ];
+  var WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  var SHORT = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+  var KEY = 'ipadclock.v3';
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  /* ---------- Settings ---------- */
+  var DEFAULT_SLOT = { s: '23:00', e: '06:00', m: 'black' };
+  var cfg = { loc: { name: '台中', lat: 24.148, lon: 120.674 }, h12: false, week: [] };
+  for (var k = 0; k < 7; k++) { cfg.week.push([clone(DEFAULT_SLOT)]); }
+  try {
+    var v3 = JSON.parse(localStorage.getItem(KEY));
+    if (v3 && v3.loc && v3.week && v3.week.length === 7) {
+      cfg = v3;
+    } else {
+      var v2 = JSON.parse(localStorage.getItem('ipadclock.v2'));
+      if (v2 && v2.loc) {
+        cfg.loc = v2.loc;
+        if (v2.sched) { for (var j = 0; j < 7; j++) { cfg.week[j] = clone(v2.sched); } }
+      }
+    }
+  } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
+
+  /* ---------- Schedule ---------- */
+  var app = $('app'), blackout = $('blackout');
+  var manualDim = false, lastMode = null, wakeUntil = 0;
+
+  function toMin(t) { var p = (t || '0:0').split(':'); return (+p[0]) * 60 + (+p[1] || 0); }
+  function scheduleMode(now) {
+    var t = now.getHours() * 60 + now.getMinutes(), d = now.getDay(), mode = 'none', i, s, e, m, inside;
+    var today = cfg.week[d], yest = cfg.week[(d + 6) % 7];
+    for (i = 0; i < today.length; i++) {
+      s = toMin(today[i].s); e = toMin(today[i].e); m = today[i].m;
+      if (s === e) { continue; }
+      inside = s < e ? (t >= s && t < e) : (t >= s);
+      if (inside) { if (m === 'black') { return 'black'; } mode = 'dim'; }
+    }
+    for (i = 0; i < yest.length; i++) {
+      s = toMin(yest[i].s); e = toMin(yest[i].e); m = yest[i].m;
+      if (s > e && t < e) { if (m === 'black') { return 'black'; } mode = 'dim'; }
+    }
+    return mode;
+  }
+  function applyMode() {
+    var now = new Date(), mode = scheduleMode(now);
+    if (mode !== lastMode) { lastMode = mode; manualDim = false; wakeUntil = 0; }
+    var awake = now.getTime() < wakeUntil;
+    blackout.style.display = (mode === 'black' && !awake) ? 'block' : 'none';
+    var base = (mode === 'dim' || (mode === 'black' && awake));
+    app.className = (base !== manualDim) ? 'dim' : '';
+  }
+  document.body.addEventListener('click', function () {
+    if (lastMode === 'black') {
+      wakeUntil = new Date().getTime() + 10000;
+      setTimeout(applyMode, 10100);
+    } else {
+      manualDim = !manualDim;
+    }
+    applyMode();
+  }, false);
+
+  /* ---------- Clock ---------- */
+  function periodOf(h) {
+    if (h < 5) { return '凌晨'; }
+    if (h < 7) { return '清晨'; }
+    if (h < 12) { return '上午'; }
+    if (h < 13) { return '中午'; }
+    if (h < 17) { return '下午'; }
+    if (h < 19) { return '傍晚'; }
+    return '晚上';
+  }
+  function tick() {
+    var now = new Date(), h = now.getHours();
+    var mm = pad(now.getMinutes()), hs;
+    if (cfg.h12) {
+      hs = '' + (h % 12 || 12);
+      $('period').textContent = periodOf(h);
+    } else {
+      hs = pad(h);
+      $('period').innerHTML = '&nbsp;';
+    }
+    $('h1').textContent = hs.length === 2 ? hs.charAt(0) : '';
+    $('h2').textContent = hs.charAt(hs.length - 1);
+    $('m1').textContent = mm.charAt(0);
+    $('m2').textContent = mm.charAt(1);
+    $('sec').textContent = pad(now.getSeconds());
+    $('date').textContent = (now.getMonth() + 1) + '月' + now.getDate() + '日　' + WEEK[now.getDay()];
+    applyMode();
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  /* ---------- Weather ---------- */
+  function omDesc(code) {
+    if (code === 0) return ['☀️', '晴天'];
+    if (code === 1) return ['🌤', '大致晴朗'];
+    if (code === 2) return ['⛅', '多雲時晴'];
+    if (code === 3) return ['☁️', '陰天'];
+    if (code === 45 || code === 48) return ['🌫', '有霧'];
+    if (code >= 51 && code <= 57) return ['🌦', '毛毛雨'];
+    if (code >= 61 && code <= 67) return ['🌧', '下雨'];
+    if (code >= 71 && code <= 77) return ['❄️', '下雪'];
+    if (code >= 80 && code <= 82) return ['🌦', '陣雨'];
+    if (code === 85 || code === 86) return ['❄️', '陣雪'];
+    if (code >= 95) return ['⛈', '雷雨'];
+    return ['🌡', '天氣不明'];
+  }
+  function has(list, v) { return list.indexOf(v) !== -1; }
+  function wwoDesc(c) {
+    c = +c;
+    if (c === 113) return ['☀️', '晴天'];
+    if (c === 116) return ['⛅', '多雲時晴'];
+    if (c === 119) return ['☁️', '多雲'];
+    if (c === 122) return ['☁️', '陰天'];
+    if (has([143, 248, 260], c)) return ['🌫', '有霧'];
+    if (has([200, 386, 389], c)) return ['⛈', '雷雨'];
+    if (has([179, 227, 230, 323, 326, 329, 332, 335, 338, 368, 371, 392, 395], c)) return ['❄️', '下雪'];
+    if (has([176, 263, 266, 293, 296, 353], c)) return ['🌦', '小雨'];
+    if (has([182, 185, 281, 284, 299, 302, 305, 308, 311, 314, 317, 320, 356, 359, 350, 362, 365, 374, 377], c)) return ['🌧', '下雨'];
+    return ['🌡', '天氣不明'];
+  }
+  function dayName(iso, idx) {
+    if (idx === 0) return '今天';
+    if (idx === 1) return '明天';
+    var p = iso.split('-');
+    return SHORT[new Date(+p[0], +p[1] - 1, +p[2]).getDay()];
+  }
+
+  function parseOM(d) {
+    var c = d.current, dl = d.daily, info = omDesc(c.weather_code), days = [];
+    for (var i = 0; i < dl.time.length; i++) {
+      var di = omDesc(dl.weather_code[i]);
+      days.push({ n: dayName(dl.time[i], i), icon: di[0], min: dl.temperature_2m_min[i], max: dl.temperature_2m_max[i], rain: dl.precipitation_probability_max[i] });
+    }
+    return { temp: c.temperature_2m, feels: c.apparent_temperature, humid: c.relative_humidity_2m, icon: info[0], text: info[1], rain: dl.precipitation_probability_max[0], days: days };
+  }
+  function parseWttr(d) {
+    var c = d.current_condition[0], info = wwoDesc(c.weatherCode), days = [];
+    for (var i = 0; i < d.weather.length; i++) {
+      var w = d.weather[i], di = wwoDesc((w.hourly[4] || w.hourly[0]).weatherCode), r = 0;
+      for (var h = 0; h < w.hourly.length; h++) { r = Math.max(r, +w.hourly[h].chanceofrain || 0); }
+      days.push({ n: dayName(w.date, i), icon: di[0], min: +w.mintempC, max: +w.maxtempC, rain: r });
+    }
+    return { temp: +c.temp_C, feels: +c.FeelsLikeC, humid: +c.humidity, icon: info[0], text: info[1], rain: days[0].rain, days: days };
+  }
+
+  var PROVIDERS = [
+    { name: 'Open-Meteo', parse: parseOM, url: function (la, lo) {
+      return 'https://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo +
+        '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code' +
+        '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4'; } },
+    { name: 'Open-Meteo(http)', parse: parseOM, url: function (la, lo) {
+      return 'http://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo +
+        '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code' +
+        '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4'; } },
+    { name: 'wttr.in', parse: parseWttr, url: function (la, lo) { return 'http://wttr.in/' + la + ',' + lo + '?format=j1'; } }
+  ];
+
+  function report(msg) { $('status').textContent = msg; $('wmsg').textContent = msg; }
+
+  function render(w, src) {
+    $('place').textContent = cfg.loc.name;
+    $('temp').innerHTML = Math.round(w.temp) + '&deg;';
+    $('cond').innerHTML = '<span class="ico">' + w.icon + '</span>' + w.text;
+    $('detail').innerHTML = '體感 ' + Math.round(w.feels) + '&deg;<br>濕度 ' + Math.round(w.humid) + '%<br>降雨機率 ' + Math.round(w.rain) + '%';
+    var html = '';
+    for (var i = 0; i < w.days.length; i++) {
+      var d = w.days[i];
+      html += '<li><span class="dn">' + d.n + '</span><span class="di">' + d.icon + '</span>' +
+        '<span class="dt">' + Math.round(d.min) + '&deg; – ' + Math.round(d.max) + '&deg;</span>' +
+        '<span class="dr">' + Math.round(d.rain) + '%</span></li>';
+    }
+    $('days').innerHTML = html;
+    var n = new Date();
+    report('天氣更新於 ' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + '（來源：' + src + '）');
+  }
+
+  var retryTimer = null, reqId = 0, firstOk = 0;
+  function loadWeather() {
+    var my = ++reqId, errs = [], order = [], i;
+    clearTimeout(retryTimer);
+    $('place').textContent = cfg.loc.name;
+    for (i = 0; i < PROVIDERS.length; i++) { order.push((firstOk + i) % PROVIDERS.length); }
+
+    function next(n) {
+      if (my !== reqId) { return; }
+      if (n >= order.length) {
+        report('天氣無法更新：' + errs.join('；') + '。一分鐘後重試');
+        retryTimer = setTimeout(loadWeather, 60000);
+        return;
+      }
+      var idx = order[n], p = PROVIDERS[idx], x = new XMLHttpRequest(), done = false;
+      function bad(why) { if (done) { return; } done = true; errs.push(p.name + ' ' + why); next(n + 1); }
+      try {
+        x.open('GET', p.url(cfg.loc.lat, cfg.loc.lon), true);
+        x.timeout = 12000;
+        x.onload = function () {
+          if (done || my !== reqId) { return; }
+          if (x.status !== 200) { bad('HTTP ' + x.status); return; }
+          try { var w = p.parse(JSON.parse(x.responseText)); done = true; firstOk = idx; render(w, p.name); }
+          catch (e) { bad('資料格式錯誤'); }
+        };
+        x.onerror = function () { bad('連線失敗'); };
+        x.ontimeout = function () { bad('逾時'); };
+        x.send();
+      } catch (e) { bad('無法發出請求'); }
+    }
+    next(0);
+  }
+  loadWeather();
+  setInterval(loadWeather, 15 * 60 * 1000);
+
+  /* ---------- Settings panel ---------- */
+  var panel = $('panel'), selDay = new Date().getDay();
+
+  function setLocation(name, lat, lon) {
+    cfg.loc = { name: name, lat: lat, lon: lon };
+    save(); drawPresets(); loadWeather();
+  }
+  function chip(text, on, fn) {
+    var b = document.createElement('button');
+    b.className = 'chip' + (on ? ' on' : '');
+    b.textContent = text; b.onclick = fn;
+    return b;
+  }
+  function drawFmt() {
+    var box = $('fmt'); box.innerHTML = '';
+    box.appendChild(chip('24 小時', !cfg.h12, function () { cfg.h12 = false; save(); drawFmt(); tick(); }));
+    box.appendChild(chip('12 小時', cfg.h12, function () { cfg.h12 = true; save(); drawFmt(); tick(); }));
+  }
+  function drawPresets() {
+    var box = $('presets'); box.innerHTML = '';
+    PRESETS.forEach(function (p) {
+      box.appendChild(chip(p[0], cfg.loc.name === p[0], function () { setLocation(p[0], p[1], p[2]); }));
+    });
+  }
+
+  function search() {
+    var q = $('q').value.replace(/^\s+|\s+$/g, ''), res = $('results');
+    if (!q) { return; }
+    res.textContent = '搜尋中…';
+    var x = new XMLHttpRequest();
+    x.open('GET', 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=8&language=zh&format=json', true);
+    x.timeout = 15000;
+    x.onload = function () {
+      var list = [];
+      try { list = JSON.parse(x.responseText).results || []; } catch (e) {}
+      res.innerHTML = '';
+      if (!list.length) { res.textContent = '找不到符合的地點，換個關鍵字試試'; return; }
+      list.forEach(function (r) {
+        var extra = [r.admin1, r.country].filter(function (v) { return v; }).join(' ');
+        res.appendChild(chip(r.name + (extra ? '（' + extra + '）' : ''), false, function () {
+          setLocation(r.name, r.latitude, r.longitude); res.textContent = '已切換到 ' + r.name;
+        }));
+      });
+    };
+    x.onerror = x.ontimeout = function () { res.textContent = '搜尋失敗（可能是舊 iPad 連不上搜尋服務），請改用上方的縣市按鈕'; };
+    x.send();
+  }
+
+  function drawDays() {
+    var box = $('days7'); box.innerHTML = '';
+    var order = [1, 2, 3, 4, 5, 6, 0];
+    order.forEach(function (d) {
+      var label = SHORT[d] + (cfg.week[d].length ? ' •' : '');
+      box.appendChild(chip(label, selDay === d, function () { selDay = d; drawDays(); drawSched(); }));
+    });
+  }
+  function drawSched() {
+    var box = $('sched'), list = cfg.week[selDay];
+    box.innerHTML = '';
+    if (!list.length) { box.innerHTML = '<div class="hint">' + SHORT[selDay] + '沒有排程，螢幕會一直顯示。</div>'; }
+    list.forEach(function (it, i) {
+      var row = document.createElement('div'); row.className = 'row';
+      var s = document.createElement('input'); s.type = 'time'; s.value = it.s;
+      var e = document.createElement('input'); e.type = 'time'; e.value = it.e;
+      var m = document.createElement('select');
+      m.innerHTML = '<option value="black">全黑</option><option value="dim">微暗</option>';
+      m.value = it.m;
+      var del = document.createElement('button'); del.className = 'btn'; del.textContent = '刪除';
+      s.onchange = function () { it.s = s.value || it.s; save(); applyMode(); };
+      e.onchange = function () { it.e = e.value || it.e; save(); applyMode(); };
+      m.onchange = function () { it.m = m.value; save(); applyMode(); };
+      del.onclick = function () { list.splice(i, 1); save(); drawDays(); drawSched(); applyMode(); };
+      var a = document.createElement('span'); a.textContent = '從';
+      var b = document.createElement('span'); b.textContent = '到';
+      row.appendChild(a); row.appendChild(s); row.appendChild(b); row.appendChild(e);
+      row.appendChild(document.createTextNode(' ')); row.appendChild(m);
+      row.appendChild(document.createTextNode(' ')); row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+  function copyTo(days) {
+    days.forEach(function (d) { if (d !== selDay) { cfg.week[d] = clone(cfg.week[selDay]); } });
+    save(); drawDays(); applyMode();
+  }
+
+  $('gear').onclick = function (ev) {
+    ev.stopPropagation();
+    drawFmt(); drawPresets(); drawDays(); drawSched();
+    panel.style.display = 'block';
+  };
+  panel.addEventListener('click', function (ev) { ev.stopPropagation(); }, false);
+  $('done').onclick = function () { panel.style.display = 'none'; };
+  $('searchBtn').onclick = search;
+  $('wtest').onclick = function () { $('wmsg').textContent = '測試中…'; loadWeather(); };
+  $('addSched').onclick = function () { cfg.week[selDay].push({ s: '00:00', e: '06:00', m: 'black' }); save(); drawDays(); drawSched(); applyMode(); };
+  $('cpWk').onclick = function () { copyTo([1, 2, 3, 4, 5]); };
+  $('cpWe').onclick = function () { copyTo([0, 6]); };
+  $('cpAll').onclick = function () { copyTo([0, 1, 2, 3, 4, 5, 6]); };
+})();
+</script>
+</body>
+</html>
